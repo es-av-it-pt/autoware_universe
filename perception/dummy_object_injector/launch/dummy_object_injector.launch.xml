@@ -1,0 +1,5 @@
+<launch>
+  <node pkg="dummy_object_injector" exec="dummy_object_injector_node" name="dummy_object_injector" output="screen">
+    <remap from="~/output" to="/perception/object_recognition/detection/dummy/objects"/>
+  </node>
+</launch>
