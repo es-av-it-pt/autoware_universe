@@ -3,6 +3,8 @@
 
 #include <rclcpp/rclcpp.hpp>
 #include <autoware_perception_msgs/msg/detected_objects.hpp>
+#include <autoware_perception_msgs/msg/detected_object.hpp>
+#include <etsi_its_cpm_ts_msgs/msg/collective_perception_message.hpp>
 
 namespace dummy_object_injector
 {
@@ -13,10 +15,17 @@ public:
   explicit DummyObjectInjector(const rclcpp::NodeOptions & options);
 
 private:
-  void onTimer();
+  void onCpmMessage(
+    const etsi_its_cpm_ts_msgs::msg::CollectivePerceptionMessage::SharedPtr msg);
+
+  autoware_perception_msgs::msg::DetectedObject convertPerceivedObject(
+    const etsi_its_cpm_ts_msgs::msg::PerceivedObject & perceived_object);
 
   rclcpp::Publisher<autoware_perception_msgs::msg::DetectedObjects>::SharedPtr pub_;
-  rclcpp::TimerBase::SharedPtr timer_;
+  rclcpp::Subscription<etsi_its_cpm_ts_msgs::msg::CollectivePerceptionMessage>::SharedPtr
+    cpm_subscription_;
+
+  int64_t message_count_;
 };
 
 }  // namespace dummy_object_injector
