@@ -24,7 +24,6 @@
 # SOFTWARE.
 # ==============================================================================
 
-import random
 import rclpy
 from rclpy.node import Node
 from etsi_its_cpm_ts_msgs.msg import *
@@ -44,19 +43,14 @@ class Publisher(Node):
         self.tracked = [
             {
                 "id": 0,
-                "static": True,
                 "x_m": 3786.5321502619836,
                 "y_m": 73801.82902405396,
                 "z_m": 19.70637253503027,
-                "vx_m_s": 0.0,
-                "vy_m_s": 0.0,
                 "length_m": 4.14,
                 "width_m": 1.85,
                 "height_m": 1.17,
             },
         ]
-
-        random.seed()
 
     def publish(self):
 
@@ -73,6 +67,23 @@ class Publisher(Node):
         msg.payload.management_container.reference_time.value = utils.get_t_its(now_ns)
         msg.payload.management_container.reference_position.latitude.value = int(40.628507 * 1e7)
         msg.payload.management_container.reference_position.longitude.value = int(-8.733892 * 1e7)
+        try:
+            altitude_cm = int(self.tracked[0]["z_m"] * 1e2) if self.tracked and "z_m" in self.tracked[0] else 0
+            msg.payload.management_container.reference_position.altitude.value = altitude_cm
+            msg.payload.management_container.reference_position.altitude.confidence.value = msg.payload.management_container.reference_position.altitude.confidence.UNAVAILABLE
+        except Exception:
+            pass
+
+        try:
+            msg.payload.management_container.reference_position.confidence.value = msg.payload.management_container.reference_position.confidence.UNAVAILABLE
+        except Exception:
+            pass
+
+        try:
+            # how stale the CPM can be (ms)
+            msg.payload.management_container.generation_delta_time.value = 100
+        except Exception:
+            pass
 
         cpm_container = WrappedCpmContainer()
         cpm_container.container_id.value = cpm_container.CHOICE_CONTAINER_DATA_ORIGINATING_VEHICLE_CONTAINER
@@ -90,7 +101,7 @@ class Publisher(Node):
         perceived_object_container = PerceivedObjectContainer()
         perceived_object_container.number_of_perceived_objects.value = len(ids)
 
-        for i, obj_id in enumerate(ids):
+        for obj_id in ids:
             to = next(t for t in self.tracked if t["id"] == obj_id)
 
             perceived_object = PerceivedObject()
