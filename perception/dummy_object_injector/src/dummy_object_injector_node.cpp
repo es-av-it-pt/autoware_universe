@@ -1,5 +1,6 @@
 #include "dummy_object_injector/dummy_object_injector_node.hpp"
 
+#include <cmath>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -80,19 +81,24 @@ autoware_perception_msgs::msg::DetectedObject DummyObjectInjector::convertPercei
   obj.existence_probability = 1.0;
 
   obj.classification.resize(1);
-  obj.classification[0].label = autoware_perception_msgs::msg::ObjectClassification::CAR;
+  obj.classification[0].label = autoware_perception_msgs::msg::ObjectClassification::UNKNOWN;
   obj.classification[0].probability = 1.0;
 
+  obj.kinematics.pose_with_covariance.pose.orientation.x = 0.0;
+  obj.kinematics.pose_with_covariance.pose.orientation.y = 0.0;
+  obj.kinematics.pose_with_covariance.pose.orientation.z = 0.0;
   obj.kinematics.pose_with_covariance.pose.orientation.w = 1.0;
+
   obj.kinematics.has_position_covariance = false;
+  obj.kinematics.orientation_availability =
+    autoware_perception_msgs::msg::DetectedObjectKinematics::UNAVAILABLE;
   obj.kinematics.has_twist = false;
   obj.kinematics.has_twist_covariance = false;
 
-  // fallback in metres
   obj.shape.type = autoware_perception_msgs::msg::Shape::BOUNDING_BOX;
-  obj.shape.dimensions.x = 4.0;
-  obj.shape.dimensions.y = 1.7;
-  obj.shape.dimensions.z = 1.5;
+  obj.shape.dimensions.x = 0.0;
+  obj.shape.dimensions.y = 0.0;
+  obj.shape.dimensions.z = 0.0;
 
   try {
     if (perceived.position.x_coordinate.value.value != 0) {
@@ -121,6 +127,15 @@ autoware_perception_msgs::msg::DetectedObject DummyObjectInjector::convertPercei
     obj.kinematics.has_twist = true;
     obj.kinematics.twist_with_covariance.twist.linear.x = vx;
     obj.kinematics.twist_with_covariance.twist.linear.y = vy;
+
+    // infer heading from motion direction
+    if (std::hypot(vx, vy) > 1e-3) {
+      const double yaw = std::atan2(vy, vx);
+      obj.kinematics.pose_with_covariance.pose.orientation.z = std::sin(yaw * 0.5);
+      obj.kinematics.pose_with_covariance.pose.orientation.w = std::cos(yaw * 0.5);
+      obj.kinematics.orientation_availability =
+        autoware_perception_msgs::msg::DetectedObjectKinematics::AVAILABLE;
+    }
   }
 
   if (perceived.object_dimension_x_is_present) {
