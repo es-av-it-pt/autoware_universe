@@ -1,9 +1,9 @@
 #include "dummy_object_injector/dummy_object_injector_node.hpp"
 
 #include <cmath>
-#include <memory>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace dummy_object_injector
 {
@@ -33,32 +33,28 @@ void DummyObjectInjector::onCpmMessage(
   std::vector<std::string> object_summaries;
 
   if (msg->payload.cpm_containers.value.array.empty()) {
-    RCLCPP_INFO(get_logger(), "CPM #%ld -> no cpm_containers", message_count_);
+    RCLCPP_INFO(get_logger(), "CPM #%ld -> no cpm_containers", static_cast<long>(message_count_));
   } else {
     for (const auto & wrapped : msg->payload.cpm_containers.value.array) {
       if (wrapped.container_id.value == wrapped.CHOICE_CONTAINER_DATA_PERCEIVED_OBJECT_CONTAINER) {
         const auto & poc = wrapped.container_data_perceived_object_container;
         for (const auto & perceived : poc.perceived_objects.array) {
-          try {
-            autoware_perception_msgs::msg::DetectedObject obj = convertPerceivedObject(perceived);
-            std::stringstream ss;
-            int id = 0;
-            if (perceived.object_id_is_present) {
-              id = perceived.object_id.value;
-            }
-            ss << "id=" << id << " pos=(" << obj.kinematics.pose_with_covariance.pose.position.x
-               << ", " << obj.kinematics.pose_with_covariance.pose.position.y << ")m";
-            object_summaries.push_back(ss.str());
-            output.objects.push_back(obj);
-          } catch (const std::exception & e) {
-            RCLCPP_WARN(get_logger(), "Failed to convert perceived object: %s", e.what());
+          autoware_perception_msgs::msg::DetectedObject obj = convertPerceivedObject(perceived);
+          std::stringstream ss;
+          int id = 0;
+          if (perceived.object_id_is_present) {
+            id = perceived.object_id.value;
           }
+          ss << "id=" << id << " pos=(" << obj.kinematics.pose_with_covariance.pose.position.x
+             << ", " << obj.kinematics.pose_with_covariance.pose.position.y << ")m";
+          object_summaries.push_back(ss.str());
+          output.objects.push_back(obj);
         }
       }
     }
 
     if (object_summaries.empty()) {
-      RCLCPP_INFO(get_logger(), "CPM #%ld -> no perceived objects", message_count_);
+      RCLCPP_INFO(get_logger(), "CPM #%ld -> no perceived objects", static_cast<long>(message_count_));
     } else {
       std::stringstream ss;
       for (size_t i = 0; i < object_summaries.size(); ++i) {
@@ -66,12 +62,12 @@ void DummyObjectInjector::onCpmMessage(
         ss << object_summaries[i];
       }
       RCLCPP_INFO(
-        get_logger(), "CPM #%ld -> %zu object(s): %s", message_count_, output.objects.size(),
+        get_logger(), "CPM #%ld -> %zu object(s): %s", static_cast<long>(message_count_), output.objects.size(),
         ss.str().c_str());
     }
-
-    pub_->publish(output);
   }
+
+  pub_->publish(output);
 }
 
 autoware_perception_msgs::msg::DetectedObject DummyObjectInjector::convertPerceivedObject(
@@ -100,22 +96,13 @@ autoware_perception_msgs::msg::DetectedObject DummyObjectInjector::convertPercei
   obj.shape.dimensions.y = 0.0;
   obj.shape.dimensions.z = 0.0;
 
-  try {
-    if (perceived.position.x_coordinate.value.value != 0) {
-      double x_m = static_cast<double>(perceived.position.x_coordinate.value.value) / 100.0;
-      obj.kinematics.pose_with_covariance.pose.position.x = x_m;
-    }
-    if (perceived.position.y_coordinate.value.value != 0) {
-      double y_m = static_cast<double>(perceived.position.y_coordinate.value.value) / 100.0;
-      obj.kinematics.pose_with_covariance.pose.position.y = y_m;
-    }
-    // z coordinate optional
-    if (perceived.position.z_coordinate_is_present) {
-      obj.kinematics.pose_with_covariance.pose.position.z =
-        static_cast<double>(perceived.position.z_coordinate.value.value) / 100.0;
-    }
-  } catch (...) {
-    // keep defaults (0.0)
+  obj.kinematics.pose_with_covariance.pose.position.x =
+    static_cast<double>(perceived.position.x_coordinate.value.value) / 100.0;
+  obj.kinematics.pose_with_covariance.pose.position.y =
+    static_cast<double>(perceived.position.y_coordinate.value.value) / 100.0;
+  if (perceived.position.z_coordinate_is_present) {
+    obj.kinematics.pose_with_covariance.pose.position.z =
+      static_cast<double>(perceived.position.z_coordinate.value.value) / 100.0;
   }
 
   if (perceived.velocity_is_present &&
@@ -128,7 +115,6 @@ autoware_perception_msgs::msg::DetectedObject DummyObjectInjector::convertPercei
     obj.kinematics.twist_with_covariance.twist.linear.x = vx;
     obj.kinematics.twist_with_covariance.twist.linear.y = vy;
 
-    // infer heading from motion direction
     if (std::hypot(vx, vy) > 1e-3) {
       const double yaw = std::atan2(vy, vx);
       obj.kinematics.pose_with_covariance.pose.orientation.z = std::sin(yaw * 0.5);
