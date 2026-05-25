@@ -24,6 +24,7 @@
 # SOFTWARE.
 # ==============================================================================
 
+import math
 import rclpy
 from rclpy.node import Node
 from etsi_its_cpm_ts_msgs.msg import *
@@ -56,8 +57,6 @@ class Publisher(Node):
 
         now = self.get_clock().now()
         now_ns = now.nanoseconds
-        ids = [0]
-
         msg = CollectivePerceptionMessage()
 
         msg.header.protocol_version.value = 2
@@ -99,19 +98,21 @@ class Publisher(Node):
         cpm_container.container_id.value = cpm_container.CHOICE_CONTAINER_DATA_PERCEIVED_OBJECT_CONTAINER
 
         perceived_object_container = PerceivedObjectContainer()
-        perceived_object_container.number_of_perceived_objects.value = len(ids)
+        perceived_objects = []
+        origin_x_m = self.tracked[0]["x_m"] if self.tracked else 0.0
+        origin_y_m = self.tracked[0]["y_m"] if self.tracked else 0.0
+        origin_z_m = self.tracked[0]["z_m"] if self.tracked else 0.0
 
-        for obj_id in ids:
-            to = next(t for t in self.tracked if t["id"] == obj_id)
+        for to in self.tracked:
 
             perceived_object = PerceivedObject()
             perceived_object.object_id_is_present = True
             perceived_object.object_id.value = int(to["id"])
             perceived_object.measurement_delta_time.value = 10
 
-            x_val = int(to["x_m"] * 1e2)
-            y_val = int(to["y_m"] * 1e2)
-            z_val = int(to["z_m"] * 1e2)
+            x_val = int((to["x_m"] - origin_x_m) * 1e2)
+            y_val = int((to["y_m"] - origin_y_m) * 1e2)
+            z_val = int((to["z_m"] - origin_z_m) * 1e2)
 
             perceived_object.position.x_coordinate.value.value = x_val
             perceived_object.position.x_coordinate.confidence.value = perceived_object.position.x_coordinate.confidence.UNAVAILABLE
@@ -124,16 +125,19 @@ class Publisher(Node):
             perceived_object.velocity_is_present = False
 
             perceived_object.object_dimension_x_is_present = True
-            perceived_object.object_dimension_x.value.value = int(to["length_m"] * 1e2)
+            perceived_object.object_dimension_x.value.value = int(math.ceil(to["length_m"] * 10.0))
             perceived_object.object_dimension_x.confidence.value = perceived_object.object_dimension_x.confidence.UNAVAILABLE
             perceived_object.object_dimension_y_is_present = True
-            perceived_object.object_dimension_y.value.value = int(to["width_m"] * 1e2)
+            perceived_object.object_dimension_y.value.value = int(math.ceil(to["width_m"] * 10.0))
             perceived_object.object_dimension_y.confidence.value = perceived_object.object_dimension_y.confidence.UNAVAILABLE
             perceived_object.object_dimension_z_is_present = True
-            perceived_object.object_dimension_z.value.value = int(to["height_m"] * 1e2)
+            perceived_object.object_dimension_z.value.value = int(math.ceil(to["height_m"] * 10.0))
             perceived_object.object_dimension_z.confidence.value = perceived_object.object_dimension_z.confidence.UNAVAILABLE
 
-            perceived_object_container.perceived_objects.array.append(perceived_object)
+            perceived_objects.append(perceived_object)
+
+        perceived_object_container.number_of_perceived_objects.value = len(perceived_objects)
+        perceived_object_container.perceived_objects.array.extend(perceived_objects)
 
         cpm_container.container_data_perceived_object_container = perceived_object_container
         msg.payload.cpm_containers.value.array.append(cpm_container)
