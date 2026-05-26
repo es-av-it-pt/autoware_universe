@@ -5,8 +5,37 @@
 #include <string>
 #include <vector>
 
+#include <optional>
+
 namespace dummy_object_injector
 {
+
+namespace
+{
+constexpr int CartesianLargeNegativeOutOfRange = -131072;
+constexpr int CartesianLargePositiveOutOfRange = 131071;
+constexpr int VelocityNegativeOutOfRange = -16383;
+constexpr int VelocityPositiveOutOfRange = 16382;
+constexpr int VelocityUnavailable = 16383;
+constexpr int ObjectDimensionOutOfRange = 255;
+constexpr int ObjectDimensionUnavailable = 256;
+
+bool isValidCartesianCoordinate(const int value)
+{
+  return value > CartesianLargeNegativeOutOfRange && value < CartesianLargePositiveOutOfRange;
+}
+
+bool isValidVelocityComponent(const int value)
+{
+  return value > VelocityNegativeOutOfRange && value < VelocityPositiveOutOfRange &&
+    value != VelocityUnavailable;
+}
+
+bool isValidObjectDimension(const int value)
+{
+  return value > 0 && value < ObjectDimensionOutOfRange && value != ObjectDimensionUnavailable;
+}
+}  // namespace
 
 DummyObjectInjector::DummyObjectInjector(const rclcpp::NodeOptions & options)
 : Node("dummy_object_injector", options), message_count_(0)
@@ -39,16 +68,20 @@ void DummyObjectInjector::onCpmMessage(
       if (wrapped.container_id.value == wrapped.CHOICE_CONTAINER_DATA_PERCEIVED_OBJECT_CONTAINER) {
         const auto & poc = wrapped.container_data_perceived_object_container;
         for (const auto & perceived : poc.perceived_objects.array) {
-          autoware_perception_msgs::msg::DetectedObject obj = convertPerceivedObject(perceived);
+          const std::optional<autoware_perception_msgs::msg::DetectedObject> obj =
+            convertPerceivedObject(perceived);
+          if (!obj) {
+            continue;
+          }
           std::stringstream ss;
           int id = 0;
           if (perceived.object_id_is_present) {
             id = perceived.object_id.value;
           }
-          ss << "id=" << id << " pos=(" << obj.kinematics.pose_with_covariance.pose.position.x
-             << ", " << obj.kinematics.pose_with_covariance.pose.position.y << ")m";
+          ss << "id=" << id << " pos=(" << obj->kinematics.pose_with_covariance.pose.position.x
+             << ", " << obj->kinematics.pose_with_covariance.pose.position.y << ")m";
           object_summaries.push_back(ss.str());
-          output.objects.push_back(obj);
+          output.objects.push_back(*obj);
         }
       }
     }
@@ -70,9 +103,21 @@ void DummyObjectInjector::onCpmMessage(
   pub_->publish(output);
 }
 
-autoware_perception_msgs::msg::DetectedObject DummyObjectInjector::convertPerceivedObject(
+std::optional<autoware_perception_msgs::msg::DetectedObject> DummyObjectInjector::convertPerceivedObject(
   const etsi_its_cpm_ts_msgs::msg::PerceivedObject & perceived)
 {
+  if (!perceived.object_id_is_present) {
+    RCLCPP_WARN(get_logger(), "PerceivedObject missing objectId; skipping");
+    return std::nullopt;
+  }
+
+  const int x_raw = perceived.position.x_coordinate.value.value;
+  const int y_raw = perceived.position.y_coordinate.value.value;
+  if (!isValidCartesianCoordinate(x_raw) || !isValidCartesianCoordinate(y_raw)) {
+    RCLCPP_WARN(get_logger(), "PerceivedObject has out-of-range x/y; skipping");
+    return std::nullopt;
+  }
+
   autoware_perception_msgs::msg::DetectedObject obj;
   obj.existence_probability = 1.0;
 
@@ -96,42 +141,67 @@ autoware_perception_msgs::msg::DetectedObject DummyObjectInjector::convertPercei
   obj.shape.dimensions.y = 0.0;
   obj.shape.dimensions.z = 0.0;
 
-  obj.kinematics.pose_with_covariance.pose.position.x =
-    static_cast<double>(perceived.position.x_coordinate.value.value) / 100.0;
-  obj.kinematics.pose_with_covariance.pose.position.y =
-    static_cast<double>(perceived.position.y_coordinate.value.value) / 100.0;
+  obj.kinematics.pose_with_covariance.pose.position.x = static_cast<double>(x_raw) / 100.0;
+  obj.kinematics.pose_with_covariance.pose.position.y = static_cast<double>(y_raw) / 100.0;
   if (perceived.position.z_coordinate_is_present) {
-    obj.kinematics.pose_with_covariance.pose.position.z =
-      static_cast<double>(perceived.position.z_coordinate.value.value) / 100.0;
+    const int z_raw = perceived.position.z_coordinate.value.value;
+    if (isValidCartesianCoordinate(z_raw)) {
+      obj.kinematics.pose_with_covariance.pose.position.z = static_cast<double>(z_raw) / 100.0;
+    } else {
+      RCLCPP_WARN(get_logger(), "PerceivedObject has out-of-range z; omitting z coordinate");
+    }
   }
 
   if (perceived.velocity_is_present &&
     perceived.velocity.choice == perceived.velocity.CHOICE_CARTESIAN_VELOCITY)
   {
     const auto & vel = perceived.velocity.cartesian_velocity;
-    double vx = static_cast<double>(vel.x_velocity.value.value) / 100.0;
-    double vy = static_cast<double>(vel.y_velocity.value.value) / 100.0;
-    obj.kinematics.has_twist = true;
-    obj.kinematics.twist_with_covariance.twist.linear.x = vx;
-    obj.kinematics.twist_with_covariance.twist.linear.y = vy;
+    const int vx_raw = vel.x_velocity.value.value;
+    const int vy_raw = vel.y_velocity.value.value;
+    if (isValidVelocityComponent(vx_raw) && isValidVelocityComponent(vy_raw)) {
+      const double vx = static_cast<double>(vx_raw) / 100.0;
+      const double vy = static_cast<double>(vy_raw) / 100.0;
+      obj.kinematics.has_twist = true;
+      obj.kinematics.twist_with_covariance.twist.linear.x = vx;
+      obj.kinematics.twist_with_covariance.twist.linear.y = vy;
 
-    if (std::hypot(vx, vy) > 1e-3) {
-      const double yaw = std::atan2(vy, vx);
-      obj.kinematics.pose_with_covariance.pose.orientation.z = std::sin(yaw * 0.5);
-      obj.kinematics.pose_with_covariance.pose.orientation.w = std::cos(yaw * 0.5);
-      obj.kinematics.orientation_availability =
-        autoware_perception_msgs::msg::DetectedObjectKinematics::AVAILABLE;
+      if (std::hypot(vx, vy) > 1e-3) {
+        const double yaw = std::atan2(vy, vx);
+        obj.kinematics.pose_with_covariance.pose.orientation.z = std::sin(yaw * 0.5);
+        obj.kinematics.pose_with_covariance.pose.orientation.w = std::cos(yaw * 0.5);
+        obj.kinematics.orientation_availability =
+          autoware_perception_msgs::msg::DetectedObjectKinematics::AVAILABLE;
+      }
+    } else {
+      RCLCPP_WARN(get_logger(), "PerceivedObject has out-of-range velocity; omitting twist");
     }
   }
 
+  bool has_dimension = false;
   if (perceived.object_dimension_x_is_present) {
-    obj.shape.dimensions.x = static_cast<double>(perceived.object_dimension_x.value.value) / 100.0;
+    const int dim_raw = perceived.object_dimension_x.value.value;
+    if (isValidObjectDimension(dim_raw)) {
+      obj.shape.dimensions.x = static_cast<double>(dim_raw) / 10.0;
+      has_dimension = true;
+    }
   }
   if (perceived.object_dimension_y_is_present) {
-    obj.shape.dimensions.y = static_cast<double>(perceived.object_dimension_y.value.value) / 100.0;
+    const int dim_raw = perceived.object_dimension_y.value.value;
+    if (isValidObjectDimension(dim_raw)) {
+      obj.shape.dimensions.y = static_cast<double>(dim_raw) / 10.0;
+      has_dimension = true;
+    }
   }
   if (perceived.object_dimension_z_is_present) {
-    obj.shape.dimensions.z = static_cast<double>(perceived.object_dimension_z.value.value) / 100.0;
+    const int dim_raw = perceived.object_dimension_z.value.value;
+    if (isValidObjectDimension(dim_raw)) {
+      obj.shape.dimensions.z = static_cast<double>(dim_raw) / 10.0;
+      has_dimension = true;
+    }
+  }
+
+  if (has_dimension) {
+    obj.shape.type = autoware_perception_msgs::msg::Shape::BOUNDING_BOX;
   }
 
   return obj;

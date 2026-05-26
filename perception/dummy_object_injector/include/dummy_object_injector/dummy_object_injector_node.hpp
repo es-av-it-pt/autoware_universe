@@ -2,6 +2,8 @@
 #define DUMMY_OBJECT_INJECTOR__DUMMY_OBJECT_INJECTOR_NODE_HPP_
 
 #include <rclcpp/rclcpp.hpp>
+
+#include <optional>
 #include <autoware_perception_msgs/msg/detected_objects.hpp>
 #include <autoware_perception_msgs/msg/detected_object.hpp>
 #include <etsi_its_cpm_ts_msgs/msg/collective_perception_message.hpp>
@@ -18,7 +20,7 @@ private:
   void onCpmMessage(
     const etsi_its_cpm_ts_msgs::msg::CollectivePerceptionMessage::SharedPtr msg);
 
-  autoware_perception_msgs::msg::DetectedObject convertPerceivedObject(
+  std::optional<autoware_perception_msgs::msg::DetectedObject> convertPerceivedObject(
     const etsi_its_cpm_ts_msgs::msg::PerceivedObject & perceived_object);
 
   rclcpp::Publisher<autoware_perception_msgs::msg::DetectedObjects>::SharedPtr pub_;
