@@ -21,7 +21,8 @@ private:
     const etsi_its_cpm_ts_msgs::msg::CollectivePerceptionMessage::SharedPtr msg);
 
   std::optional<autoware_perception_msgs::msg::DetectedObject> convertPerceivedObject(
-    const etsi_its_cpm_ts_msgs::msg::PerceivedObject & perceived_object);
+    const etsi_its_cpm_ts_msgs::msg::PerceivedObject & perceived_object,
+    double ref_x, double ref_y, double ref_z);
 
   rclcpp::Publisher<autoware_perception_msgs::msg::DetectedObjects>::SharedPtr pub_;
   rclcpp::Subscription<etsi_its_cpm_ts_msgs::msg::CollectivePerceptionMessage>::SharedPtr

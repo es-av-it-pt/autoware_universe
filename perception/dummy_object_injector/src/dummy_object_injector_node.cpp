@@ -44,10 +44,10 @@ DummyObjectInjector::DummyObjectInjector(const rclcpp::NodeOptions & options)
     "~/output", rclcpp::QoS(1));
 
   cpm_subscription_ = create_subscription<etsi_its_cpm_ts_msgs::msg::CollectivePerceptionMessage>(
-    "/vehicle_7303/CPM", rclcpp::QoS(10),
+    "~/input/cpm", rclcpp::QoS(10),
     std::bind(&DummyObjectInjector::onCpmMessage, this, std::placeholders::_1));
 
-  RCLCPP_INFO(get_logger(), "DummyObjectInjector started - listening on /vehicle_7303/CPM");
+  RCLCPP_INFO(get_logger(), "DummyObjectInjector started - listening on ~/input/cpm");
 }
 
 void DummyObjectInjector::onCpmMessage(
@@ -61,6 +61,10 @@ void DummyObjectInjector::onCpmMessage(
 
   std::vector<std::string> object_summaries;
 
+  const double ref_x = static_cast<double>(msg->payload.management_container.reference_position.latitude.value) / 100.0;
+  const double ref_y = static_cast<double>(msg->payload.management_container.reference_position.longitude.value) / 100.0;
+  const double ref_z = static_cast<double>(msg->payload.management_container.reference_position.altitude.value) / 100.0;
+
   if (msg->payload.cpm_containers.value.array.empty()) {
     RCLCPP_INFO(get_logger(), "CPM #%ld -> no cpm_containers", static_cast<long>(message_count_));
   } else {
@@ -69,7 +73,7 @@ void DummyObjectInjector::onCpmMessage(
         const auto & poc = wrapped.container_data_perceived_object_container;
         for (const auto & perceived : poc.perceived_objects.array) {
           const std::optional<autoware_perception_msgs::msg::DetectedObject> obj =
-            convertPerceivedObject(perceived);
+            convertPerceivedObject(perceived, ref_x, ref_y, ref_z);
           if (!obj) {
             continue;
           }
@@ -104,7 +108,8 @@ void DummyObjectInjector::onCpmMessage(
 }
 
 std::optional<autoware_perception_msgs::msg::DetectedObject> DummyObjectInjector::convertPerceivedObject(
-  const etsi_its_cpm_ts_msgs::msg::PerceivedObject & perceived)
+  const etsi_its_cpm_ts_msgs::msg::PerceivedObject & perceived,
+  double ref_x, double ref_y, double ref_z)
 {
   if (!perceived.object_id_is_present) {
     RCLCPP_WARN(get_logger(), "PerceivedObject missing objectId; skipping");
@@ -141,12 +146,13 @@ std::optional<autoware_perception_msgs::msg::DetectedObject> DummyObjectInjector
   obj.shape.dimensions.y = 0.0;
   obj.shape.dimensions.z = 0.0;
 
-  obj.kinematics.pose_with_covariance.pose.position.x = static_cast<double>(x_raw) / 100.0;
-  obj.kinematics.pose_with_covariance.pose.position.y = static_cast<double>(y_raw) / 100.0;
+  obj.kinematics.pose_with_covariance.pose.position.x = ref_x + static_cast<double>(x_raw) / 100.0;
+  obj.kinematics.pose_with_covariance.pose.position.y = ref_y + static_cast<double>(y_raw) / 100.0;
+  obj.kinematics.pose_with_covariance.pose.position.z = ref_z;
   if (perceived.position.z_coordinate_is_present) {
     const int z_raw = perceived.position.z_coordinate.value.value;
     if (isValidCartesianCoordinate(z_raw)) {
-      obj.kinematics.pose_with_covariance.pose.position.z = static_cast<double>(z_raw) / 100.0;
+      obj.kinematics.pose_with_covariance.pose.position.z = ref_z + static_cast<double>(z_raw) / 100.0;
     } else {
       RCLCPP_WARN(get_logger(), "PerceivedObject has out-of-range z; omitting z coordinate");
     }

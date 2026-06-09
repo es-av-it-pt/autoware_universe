@@ -35,7 +35,7 @@ class Publisher(Node):
     def __init__(self):
 
         super().__init__("cpm_publisher")
-        topic = "/vehicle_7303/CPM"
+        topic = "~/input/cpm"
         self.publisher = self.create_publisher(CollectivePerceptionMessage, topic, 1)
         self.timer_period = 0.1  # seconds
         self.timer = self.create_timer(self.timer_period, self.publish)
@@ -64,10 +64,15 @@ class Publisher(Node):
         msg.header.station_id.value = 7303
 
         msg.payload.management_container.reference_time.value = utils.get_t_its(now_ns)
-        msg.payload.management_container.reference_position.latitude.value = int(40.628507 * 1e7)
-        msg.payload.management_container.reference_position.longitude.value = int(-8.733892 * 1e7)
+        origin_x_m = self.tracked[0]["x_m"] if self.tracked else 0.0
+        origin_y_m = self.tracked[0]["y_m"] if self.tracked else 0.0
+        origin_z_m = self.tracked[0]["z_m"] if self.tracked else 0.0
+
+        # [HACK] large cartesian coordinates as cm
+        msg.payload.management_container.reference_position.latitude.value = int(origin_x_m * 1e2)
+        msg.payload.management_container.reference_position.longitude.value = int(origin_y_m * 1e2)
         try:
-            altitude_cm = int(self.tracked[0]["z_m"] * 1e2) if self.tracked and "z_m" in self.tracked[0] else 0
+            altitude_cm = int(origin_z_m * 1e2)
             msg.payload.management_container.reference_position.altitude.value = altitude_cm
             msg.payload.management_container.reference_position.altitude.confidence.value = msg.payload.management_container.reference_position.altitude.confidence.UNAVAILABLE
         except Exception:
@@ -85,13 +90,11 @@ class Publisher(Node):
             pass
 
         cpm_container = WrappedCpmContainer()
-        cpm_container.container_id.value = cpm_container.CHOICE_CONTAINER_DATA_ORIGINATING_VEHICLE_CONTAINER
+        cpm_container.container_id.value = cpm_container.CHOICE_CONTAINER_DATA_ORIGINATING_RSU_CONTAINER
 
-        originating_vehicle_container = OriginatingVehicleContainer()
-        originating_vehicle_container.orientation_angle.value.value = originating_vehicle_container.orientation_angle.value.UNAVAILABLE
-        originating_vehicle_container.orientation_angle.confidence.value = originating_vehicle_container.orientation_angle.confidence.UNAVAILABLE
+        originating_rsu_container = OriginatingRsuContainer()
 
-        cpm_container.container_data_originating_vehicle_container = originating_vehicle_container
+        cpm_container.container_data_originating_rsu_container = originating_rsu_container
         msg.payload.cpm_containers.value.array.append(cpm_container)
 
         cpm_container = WrappedCpmContainer()
