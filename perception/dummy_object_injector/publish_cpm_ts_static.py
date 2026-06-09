@@ -35,7 +35,7 @@ class Publisher(Node):
     def __init__(self):
 
         super().__init__("cpm_publisher")
-        topic = "~/input/cpm"
+        topic = "/dummy_object_injector/input/cpm"
         self.publisher = self.create_publisher(CollectivePerceptionMessage, topic, 1)
         self.timer_period = 0.1  # seconds
         self.timer = self.create_timer(self.timer_period, self.publish)
