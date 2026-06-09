@@ -63,7 +63,7 @@ void DummyObjectInjector::onCpmMessage(
 
   const double ref_x = static_cast<double>(msg->payload.management_container.reference_position.latitude.value) / 100.0;
   const double ref_y = static_cast<double>(msg->payload.management_container.reference_position.longitude.value) / 100.0;
-  const double ref_z = static_cast<double>(msg->payload.management_container.reference_position.altitude.value) / 100.0;
+  const double ref_z = static_cast<double>(msg->payload.management_container.reference_position.altitude.altitude_value.value) / 100.0;
 
   if (msg->payload.cpm_containers.value.array.empty()) {
     RCLCPP_INFO(get_logger(), "CPM #%ld -> no cpm_containers", static_cast<long>(message_count_));

@@ -73,8 +73,8 @@ class Publisher(Node):
         msg.payload.management_container.reference_position.longitude.value = int(origin_y_m * 1e2)
         try:
             altitude_cm = int(origin_z_m * 1e2)
-            msg.payload.management_container.reference_position.altitude.value = altitude_cm
-            msg.payload.management_container.reference_position.altitude.confidence.value = msg.payload.management_container.reference_position.altitude.confidence.UNAVAILABLE
+            msg.payload.management_container.reference_position.altitude.altitude_value.value = altitude_cm
+            msg.payload.management_container.reference_position.altitude.altitude_confidence.value = msg.payload.management_container.reference_position.altitude.altitude_confidence.UNAVAILABLE
         except Exception:
             pass
 
