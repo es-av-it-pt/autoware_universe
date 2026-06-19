@@ -34,7 +34,7 @@ class Publisher(Node):
 
     def __init__(self):
 
-        super().__init__("cpm_publisher")
+        super().__init__("dummy_object_injector_cpm_publisher")
         topic = "/dummy_object_injector/input/cpm"
         self.publisher = self.create_publisher(CollectivePerceptionMessage, topic, 1)
         self.timer_period = 0.1  # seconds
@@ -45,7 +45,7 @@ class Publisher(Node):
             {
                 "id": 0,
                 "x_m": 3786.5321502619836,
-                "y_m": 73801.82902405396,
+                "y_m": 73801.52902405396,
                 "z_m": 19.70637253503027,
                 "length_m": 4.14,
                 "width_m": 1.85,
@@ -78,16 +78,6 @@ class Publisher(Node):
         except Exception:
             pass
 
-        try:
-            msg.payload.management_container.reference_position.confidence.value = msg.payload.management_container.reference_position.confidence.UNAVAILABLE
-        except Exception:
-            pass
-
-        try:
-            # how stale the CPM can be (ms)
-            msg.payload.management_container.generation_delta_time.value = 100
-        except Exception:
-            pass
 
         cpm_container = WrappedCpmContainer()
         cpm_container.container_id.value = cpm_container.CHOICE_CONTAINER_DATA_ORIGINATING_RSU_CONTAINER
