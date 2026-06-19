@@ -273,6 +273,19 @@ void InputManager::init(const std::vector<types::InputChannel> & input_channels)
     RCLCPP_ERROR(logger_, "InputManager::init No spawn enabled input streams");
     return;
   }
+
+  // Bootstrap the target stream to the first enabled channel so that the very first
+  // measurement can trigger processObjects() and kick off optimizeTimings().
+  // Without this, a single-channel setup where the only active channel has index > 0
+  // would deadlock: should_process = (channel_index == 0) is always false, so
+  // optimizeTimings() (called inside getObjects()) is never reached.
+  for (const auto & ch : input_channels) {
+    if (ch.is_enabled) {
+      target_stream_idx_ = ch.index;
+      break;
+    }
+  }
+
   is_initialized_ = true;
 }
 
