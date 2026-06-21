@@ -117,6 +117,13 @@ class Publisher(Node):
 
             perceived_object.velocity_is_present = False
 
+            perceived_object.classification_is_present = True
+            cls = ObjectClassWithConfidence()
+            cls.object_class.choice = cls.object_class.CHOICE_VEHICLE_SUB_CLASS
+            cls.object_class.vehicle_sub_class.value = cls.object_class.vehicle_sub_class.PASSENGER_CAR
+            cls.confidence.value = cls.confidence.UNAVAILABLE
+            perceived_object.classification.array.append(cls)
+
             perceived_object.object_dimension_x_is_present = True
             perceived_object.object_dimension_x.value.value = int(math.ceil(to["length_m"] * 10.0))
             perceived_object.object_dimension_x.confidence.value = perceived_object.object_dimension_x.confidence.UNAVAILABLE

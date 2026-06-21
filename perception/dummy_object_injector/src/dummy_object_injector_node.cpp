@@ -127,8 +127,49 @@ std::optional<autoware_perception_msgs::msg::DetectedObject> DummyObjectInjector
   obj.existence_probability = 1.0;
 
   obj.classification.resize(1);
-  obj.classification[0].label = autoware_perception_msgs::msg::ObjectClassification::UNKNOWN;
-  obj.classification[0].probability = 1.0;
+  obj.classification[0].probability = 1.0f;
+
+  if (perceived.classification_is_present && !perceived.classification.array.empty()) {
+    const auto & cls = perceived.classification.array[0];
+    const auto & oc = cls.object_class;
+    using Label = autoware_perception_msgs::msg::ObjectClassification;
+
+    if (oc.choice == oc.CHOICE_VEHICLE_SUB_CLASS) {
+      const auto v = oc.vehicle_sub_class.value;
+      if (v == oc.vehicle_sub_class.PASSENGER_CAR) {
+        obj.classification[0].label = Label::CAR;
+      } else if (v == oc.vehicle_sub_class.BUS) {
+        obj.classification[0].label = Label::BUS;
+      } else if (
+        v == oc.vehicle_sub_class.LIGHT_TRUCK || v == oc.vehicle_sub_class.HEAVY_TRUCK ||
+        v == oc.vehicle_sub_class.SPECIAL_VEHICLE || v == oc.vehicle_sub_class.AGRICULTURAL) {
+        obj.classification[0].label = Label::TRUCK;
+      } else if (v == oc.vehicle_sub_class.TRAILER) {
+        obj.classification[0].label = Label::TRAILER;
+      } else {
+        obj.classification[0].label = Label::CAR;  // assume car if unknown
+      }
+    } else if (oc.choice == oc.CHOICE_VRU_SUB_CLASS) {
+      const auto vru = oc.vru_sub_class.choice;
+      if (vru == oc.vru_sub_class.CHOICE_PEDESTRIAN) {
+        obj.classification[0].label = Label::PEDESTRIAN;
+      } else if (vru == oc.vru_sub_class.CHOICE_BICYCLIST_AND_LIGHT_VRU_VEHICLE) {
+        obj.classification[0].label = Label::BICYCLE;
+      } else if (vru == oc.vru_sub_class.CHOICE_MOTORCYCLIST) {
+        obj.classification[0].label = Label::MOTORCYCLE;
+      } else {
+        obj.classification[0].label = Label::UNKNOWN;
+      }
+    } else {
+      obj.classification[0].label = Label::UNKNOWN;
+    }
+
+    if (cls.confidence.value != cls.confidence.UNAVAILABLE) {
+      obj.classification[0].probability = cls.confidence.value / 100.0f;
+    }
+  } else {
+    obj.classification[0].label = autoware_perception_msgs::msg::ObjectClassification::CAR;
+  }
 
   obj.kinematics.pose_with_covariance.pose.orientation.x = 0.0;
   obj.kinematics.pose_with_covariance.pose.orientation.y = 0.0;
