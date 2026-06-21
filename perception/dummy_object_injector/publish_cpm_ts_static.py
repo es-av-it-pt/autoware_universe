@@ -57,13 +57,31 @@ class Publisher(Node):
                 "length_m": 4.14,
                 "width_m": 1.85,
                 "height_m": 1.17,
+                "measurement_delta_ms": -50,
             },
+            # {
+            #     "id": 1,
+            #     "x_m": 3780.0,
+            #     "y_m": 73815.0,
+            #     "z_m": 19.70637253503027,
+            #     "length_m": 4.50,
+            #     "width_m": 1.90,
+            #     "height_m": 1.45,
+            #     "measurement_delta_ms": -150,
+            #     "vx_mps": 4.0,
+            #     "vy_mps": 0.0,
+            # },
         ]
+
+        self.start_ns = None
 
     def publish(self):
 
         now = self.get_clock().now()
         now_ns = now.nanoseconds
+        if self.start_ns is None:
+            self.start_ns = now_ns
+        elapsed_s = (now_ns - self.start_ns) * 1e-9
         msg = CollectivePerceptionMessage()
 
         msg.header.protocol_version.value = 2
@@ -100,10 +118,15 @@ class Publisher(Node):
             perceived_object = PerceivedObject()
             perceived_object.object_id_is_present = True
             perceived_object.object_id.value = int(to["id"])
-            perceived_object.measurement_delta_time.value = 10
+            perceived_object.measurement_delta_time.value = int(to["measurement_delta_ms"])
 
-            x_val = round((to["x_m"] - self.ref_x_m) * 1e2)
-            y_val = round((to["y_m"] - self.ref_y_m) * 1e2)
+            vx = to.get("vx_mps", 0.0)
+            vy = to.get("vy_mps", 0.0)
+            cur_x_m = to["x_m"] + vx * elapsed_s
+            cur_y_m = to["y_m"] + vy * elapsed_s
+
+            x_val = round((cur_x_m - self.ref_x_m) * 1e2)
+            y_val = round((cur_y_m - self.ref_y_m) * 1e2)
             z_val = round((to["z_m"] - self.ref_z_m) * 1e2)
 
             perceived_object.position.x_coordinate.value.value = x_val
@@ -114,7 +137,16 @@ class Publisher(Node):
             perceived_object.position.z_coordinate.value.value = z_val
             perceived_object.position.z_coordinate.confidence.value = perceived_object.position.z_coordinate.confidence.UNAVAILABLE
 
-            perceived_object.velocity_is_present = False
+            if "vx_mps" in to or "vy_mps" in to:
+                perceived_object.velocity_is_present = True
+                perceived_object.velocity.choice = perceived_object.velocity.CHOICE_CARTESIAN_VELOCITY
+                cart_vel = perceived_object.velocity.cartesian_velocity
+                cart_vel.x_velocity.value.value = round(vx * 1e2)
+                cart_vel.x_velocity.confidence.value = cart_vel.x_velocity.confidence.UNAVAILABLE
+                cart_vel.y_velocity.value.value = round(vy * 1e2)
+                cart_vel.y_velocity.confidence.value = cart_vel.y_velocity.confidence.UNAVAILABLE
+            else:
+                perceived_object.velocity_is_present = False
 
             perceived_object.classification_is_present = True
             cls = ObjectClassWithConfidence()
@@ -141,8 +173,10 @@ class Publisher(Node):
         cpm_container.container_data_perceived_object_container = perceived_object_container
         msg.payload.cpm_containers.value.array.append(cpm_container)
 
+        deltas = [int(to["measurement_delta_ms"]) for to in self.tracked]
         self.get_logger().info(
-            "Publishing CPM with 1 perceived object")
+            f"Publishing CPM (reference_time={msg.payload.management_container.reference_time.value} ITS-ms) "
+            f"with {len(perceived_objects)} perceived object(s); measurement deltas={deltas} ms")
         self.publisher.publish(msg)
 
 if __name__ == "__main__":
