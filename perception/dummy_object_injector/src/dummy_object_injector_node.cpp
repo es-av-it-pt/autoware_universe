@@ -1,5 +1,10 @@
 #include "dummy_object_injector/dummy_object_injector_node.hpp"
 
+#include <autoware/geography_utils/height.hpp>
+#include <autoware/geography_utils/projection.hpp>
+#include <geographic_msgs/msg/geo_point.hpp>
+#include <geometry_msgs/msg/point.hpp>
+
 #include <cmath>
 #include <sstream>
 #include <string>
@@ -19,6 +24,11 @@ constexpr int VelocityPositiveOutOfRange = 16382;
 constexpr int VelocityUnavailable = 16383;
 constexpr int ObjectDimensionOutOfRange = 255;
 constexpr int ObjectDimensionUnavailable = 256;
+constexpr int AltitudeUnavailable = 800001;
+constexpr int LatMin = -900000000;
+constexpr int LatMax = 900000000;
+constexpr int LonMin = -1800000000;
+constexpr int LonMax = 1800000000;
 
 bool isValidCartesianCoordinate(const int value)
 {
@@ -47,6 +57,13 @@ DummyObjectInjector::DummyObjectInjector(const rclcpp::NodeOptions & options)
     "~/input/cpm", rclcpp::QoS(10),
     std::bind(&DummyObjectInjector::onCpmMessage, this, std::placeholders::_1));
 
+  map_projector_info_sub_ = create_subscription<autoware_map_msgs::msg::MapProjectorInfo>(
+    "/map/map_projector_info",
+    rclcpp::QoS(1).reliable().transient_local(),
+    [this](const autoware_map_msgs::msg::MapProjectorInfo::SharedPtr msg) {
+      projector_info_ = *msg;
+    });
+
   RCLCPP_INFO(get_logger(), "DummyObjectInjector started - listening on ~/input/cpm");
 }
 
@@ -61,9 +78,47 @@ void DummyObjectInjector::onCpmMessage(
 
   std::vector<std::string> object_summaries;
 
-  const double ref_x = static_cast<double>(msg->payload.management_container.reference_position.latitude.value) / 100.0;
-  const double ref_y = static_cast<double>(msg->payload.management_container.reference_position.longitude.value) / 100.0;
-  const double ref_z = static_cast<double>(msg->payload.management_container.reference_position.altitude.altitude_value.value) / 100.0;
+  if (!projector_info_) {
+    RCLCPP_WARN_THROTTLE(
+      get_logger(), *get_clock(), 5000, "map_projector_info not yet received; dropping CPM");
+    return;
+  }
+
+  using MapProjectorInfo = autoware_map_msgs::msg::MapProjectorInfo;
+  if (projector_info_->projector_type == MapProjectorInfo::LOCAL) {
+    RCLCPP_WARN_THROTTLE(
+      get_logger(), *get_clock(), 5000,
+      "Map uses LOCAL projection with no geographic reference; cannot convert CPM WGS84 position");
+    return;
+  }
+
+  const auto & ref_pos = msg->payload.management_container.reference_position;
+  if (ref_pos.latitude.value < LatMin || ref_pos.latitude.value > LatMax ||
+      ref_pos.longitude.value <= LonMin || ref_pos.longitude.value > LonMax) {
+    RCLCPP_WARN(
+      get_logger(), "CPM reference position out of valid range (lat=%d lon=%d); dropping",
+      ref_pos.latitude.value, ref_pos.longitude.value);
+    return;
+  }
+
+  geographic_msgs::msg::GeoPoint gps;
+  gps.latitude = static_cast<double>(ref_pos.latitude.value) * 1e-7;
+  gps.longitude = static_cast<double>(ref_pos.longitude.value) * 1e-7;
+  if (ref_pos.altitude.altitude_value.value == AltitudeUnavailable) {
+    RCLCPP_WARN_THROTTLE(
+      get_logger(), *get_clock(), 5000, "CPM reference altitude unavailable; z will be unreliable");
+    gps.altitude = 0.0;
+  } else {
+    gps.altitude = static_cast<double>(ref_pos.altitude.altitude_value.value) * 0.01;
+  }
+
+  const geometry_msgs::msg::Point ref_pt =
+    autoware::geography_utils::project_forward(gps, *projector_info_);
+  const double ref_x = ref_pt.x;
+  const double ref_y = ref_pt.y;
+  const double ref_z = autoware::geography_utils::convert_height(
+    ref_pt.z, gps.latitude, gps.longitude,
+    MapProjectorInfo::WGS84, projector_info_->vertical_datum);
 
   if (msg->payload.cpm_containers.value.array.empty()) {
     RCLCPP_INFO(get_logger(), "CPM #%ld -> no cpm_containers", static_cast<long>(message_count_));
@@ -222,33 +277,29 @@ std::optional<autoware_perception_msgs::msg::DetectedObject> DummyObjectInjector
     } else {
       RCLCPP_WARN(get_logger(), "PerceivedObject has out-of-range velocity; omitting twist");
     }
+  } else if (perceived.velocity_is_present) {
+    RCLCPP_WARN_THROTTLE(
+      get_logger(), *get_clock(), 5000,
+      "PerceivedObject uses polar velocity format which is not yet supported; omitting twist");
   }
 
-  bool has_dimension = false;
   if (perceived.object_dimension_x_is_present) {
     const int dim_raw = perceived.object_dimension_x.value.value;
     if (isValidObjectDimension(dim_raw)) {
       obj.shape.dimensions.x = static_cast<double>(dim_raw) / 10.0;
-      has_dimension = true;
     }
   }
   if (perceived.object_dimension_y_is_present) {
     const int dim_raw = perceived.object_dimension_y.value.value;
     if (isValidObjectDimension(dim_raw)) {
       obj.shape.dimensions.y = static_cast<double>(dim_raw) / 10.0;
-      has_dimension = true;
     }
   }
   if (perceived.object_dimension_z_is_present) {
     const int dim_raw = perceived.object_dimension_z.value.value;
     if (isValidObjectDimension(dim_raw)) {
       obj.shape.dimensions.z = static_cast<double>(dim_raw) / 10.0;
-      has_dimension = true;
     }
-  }
-
-  if (has_dimension) {
-    obj.shape.type = autoware_perception_msgs::msg::Shape::BOUNDING_BOX;
   }
 
   return obj;

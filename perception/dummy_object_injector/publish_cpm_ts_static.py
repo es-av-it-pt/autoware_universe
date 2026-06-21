@@ -41,6 +41,13 @@ class Publisher(Node):
         self.timer = self.create_timer(self.timer_period, self.publish)
         self.get_logger().info(f"CPM Publisher node has been started. The message will be published at {1/self.timer_period:.0f} Hz on topic: {topic}")
 
+        self.ref_lat_deg = 35.90373448970594
+        self.ref_lon_deg = 139.9335598411335
+        self.ref_alt_m = 19.137
+        self.ref_x_m = 3765.856201171875
+        self.ref_y_m = 73796.5234375
+        self.ref_z_m = 19.137
+
         self.tracked = [
             {
                 "id": 0,
@@ -64,16 +71,11 @@ class Publisher(Node):
         msg.header.station_id.value = 7303
 
         msg.payload.management_container.reference_time.value = utils.get_t_its(now_ns)
-        origin_x_m = self.tracked[0]["x_m"] if self.tracked else 0.0
-        origin_y_m = self.tracked[0]["y_m"] if self.tracked else 0.0
-        origin_z_m = self.tracked[0]["z_m"] if self.tracked else 0.0
 
-        # [HACK] large cartesian coordinates as cm
-        msg.payload.management_container.reference_position.latitude.value = int(origin_x_m * 1e2)
-        msg.payload.management_container.reference_position.longitude.value = int(origin_y_m * 1e2)
+        msg.payload.management_container.reference_position.latitude.value = round(self.ref_lat_deg * 1e7)
+        msg.payload.management_container.reference_position.longitude.value = round(self.ref_lon_deg * 1e7)
         try:
-            altitude_cm = int(origin_z_m * 1e2)
-            msg.payload.management_container.reference_position.altitude.altitude_value.value = altitude_cm
+            msg.payload.management_container.reference_position.altitude.altitude_value.value = round(self.ref_alt_m * 1e2)
             msg.payload.management_container.reference_position.altitude.altitude_confidence.value = msg.payload.management_container.reference_position.altitude.altitude_confidence.UNAVAILABLE
         except Exception:
             pass
@@ -92,9 +94,6 @@ class Publisher(Node):
 
         perceived_object_container = PerceivedObjectContainer()
         perceived_objects = []
-        origin_x_m = self.tracked[0]["x_m"] if self.tracked else 0.0
-        origin_y_m = self.tracked[0]["y_m"] if self.tracked else 0.0
-        origin_z_m = self.tracked[0]["z_m"] if self.tracked else 0.0
 
         for to in self.tracked:
 
@@ -103,9 +102,9 @@ class Publisher(Node):
             perceived_object.object_id.value = int(to["id"])
             perceived_object.measurement_delta_time.value = 10
 
-            x_val = int((to["x_m"] - origin_x_m) * 1e2)
-            y_val = int((to["y_m"] - origin_y_m) * 1e2)
-            z_val = int((to["z_m"] - origin_z_m) * 1e2)
+            x_val = round((to["x_m"] - self.ref_x_m) * 1e2)
+            y_val = round((to["y_m"] - self.ref_y_m) * 1e2)
+            z_val = round((to["z_m"] - self.ref_z_m) * 1e2)
 
             perceived_object.position.x_coordinate.value.value = x_val
             perceived_object.position.x_coordinate.confidence.value = perceived_object.position.x_coordinate.confidence.UNAVAILABLE

@@ -4,6 +4,7 @@
 #include <rclcpp/rclcpp.hpp>
 
 #include <optional>
+#include <autoware_map_msgs/msg/map_projector_info.hpp>
 #include <autoware_perception_msgs/msg/detected_objects.hpp>
 #include <autoware_perception_msgs/msg/detected_object.hpp>
 #include <etsi_its_cpm_ts_msgs/msg/collective_perception_message.hpp>
@@ -27,7 +28,10 @@ private:
   rclcpp::Publisher<autoware_perception_msgs::msg::DetectedObjects>::SharedPtr pub_;
   rclcpp::Subscription<etsi_its_cpm_ts_msgs::msg::CollectivePerceptionMessage>::SharedPtr
     cpm_subscription_;
+  rclcpp::Subscription<autoware_map_msgs::msg::MapProjectorInfo>::SharedPtr
+    map_projector_info_sub_;
 
+  std::optional<autoware_map_msgs::msg::MapProjectorInfo> projector_info_;
   int64_t message_count_;
 };
 
