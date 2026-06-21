@@ -24,7 +24,11 @@ constexpr int VelocityPositiveOutOfRange = 16382;
 constexpr int VelocityUnavailable = 16383;
 constexpr int ObjectDimensionOutOfRange = 255;
 constexpr int ObjectDimensionUnavailable = 256;
+constexpr int AltitudeNegativeOutOfRange = -100000;
+constexpr int AltitudePositiveOutOfRange = 800000;
 constexpr int AltitudeUnavailable = 800001;
+constexpr double AltitudeMinMeters = -1000.0;
+constexpr double AltitudeMaxMeters = 7999.99;
 constexpr int LatMin = -900000000;
 constexpr int LatMax = 900000000;
 constexpr int LonMin = -1800000000;
@@ -104,12 +108,23 @@ void DummyObjectInjector::onCpmMessage(
   geographic_msgs::msg::GeoPoint gps;
   gps.latitude = static_cast<double>(ref_pos.latitude.value) * 1e-7;
   gps.longitude = static_cast<double>(ref_pos.longitude.value) * 1e-7;
-  if (ref_pos.altitude.altitude_value.value == AltitudeUnavailable) {
+  const int alt_raw = ref_pos.altitude.altitude_value.value;
+  if (alt_raw == AltitudeUnavailable) {
     RCLCPP_WARN_THROTTLE(
       get_logger(), *get_clock(), 5000, "CPM reference altitude unavailable; z will be unreliable");
     gps.altitude = 0.0;
+  } else if (alt_raw == AltitudeNegativeOutOfRange) {
+    RCLCPP_WARN_THROTTLE(
+      get_logger(), *get_clock(), 5000,
+      "CPM reference altitude below valid range (<= -1000 m); clamping z");
+    gps.altitude = AltitudeMinMeters;
+  } else if (alt_raw == AltitudePositiveOutOfRange) {
+    RCLCPP_WARN_THROTTLE(
+      get_logger(), *get_clock(), 5000,
+      "CPM reference altitude above valid range (> 7999.99 m); clamping z");
+    gps.altitude = AltitudeMaxMeters;
   } else {
-    gps.altitude = static_cast<double>(ref_pos.altitude.altitude_value.value) * 0.01;
+    gps.altitude = static_cast<double>(alt_raw) * 0.01;
   }
 
   const geometry_msgs::msg::Point ref_pt =
