@@ -196,7 +196,7 @@ void DummyObjectInjector::onCpmMessage(
           obj->kinematics.twist_with_covariance.twist.linear.y * delta_s;
       }
 
-      int id = 0;
+      int id = -1;
       if (perceived.object_id_is_present) {
         id = perceived.object_id.value;
       }
@@ -232,10 +232,6 @@ std::optional<autoware_perception_msgs::msg::DetectedObject> DummyObjectInjector
   const etsi_its_cpm_ts_msgs::msg::PerceivedObject & perceived,
   double ref_x, double ref_y, double ref_z)
 {
-  if (!perceived.object_id_is_present) {
-    RCLCPP_WARN(get_logger(), "PerceivedObject missing objectId; skipping");
-    return std::nullopt;
-  }
 
   const int x_raw = perceived.position.x_coordinate.value.value;
   const int y_raw = perceived.position.y_coordinate.value.value;
