@@ -18,6 +18,7 @@ namespace dummy_object_injector
 
 namespace
 {
+constexpr int CpmProtocolVersion = 2;
 constexpr int CartesianLargeNegativeOutOfRange = -131072;
 constexpr int CartesianLargePositiveOutOfRange = 131071;
 constexpr int VelocityNegativeOutOfRange = -16383;
@@ -87,6 +88,22 @@ void DummyObjectInjector::onCpmMessage(
   const etsi_its_cpm_ts_msgs::msg::CollectivePerceptionMessage::SharedPtr msg)
 {
   message_count_++;
+
+  const auto & its_header = msg->header;
+  if (its_header.message_id.value != its_header.message_id.CPM) {
+    RCLCPP_WARN_THROTTLE(
+      get_logger(), *get_clock(), 5000,
+      "Received message with non-CPM messageId (%d); dropping", its_header.message_id.value);
+    return;
+  }
+  if (its_header.protocol_version.value != CpmProtocolVersion) {
+    RCLCPP_WARN_THROTTLE(
+      get_logger(), *get_clock(), 5000,
+      "Unsupported CPM protocolVersion %d (expected %d); dropping",
+      its_header.protocol_version.value, CpmProtocolVersion);
+    return;
+  }
+  const uint32_t station_id = its_header.station_id.value;
 
   if (!projector_info_) {
     RCLCPP_WARN_THROTTLE(
@@ -194,7 +211,9 @@ void DummyObjectInjector::onCpmMessage(
   }
 
   if (object_summaries.empty()) {
-    RCLCPP_INFO(get_logger(), "CPM #%ld -> no perceived objects", static_cast<long>(message_count_));
+    RCLCPP_INFO(
+      get_logger(), "CPM #%ld from station %u -> no perceived objects",
+      static_cast<long>(message_count_), station_id);
   } else {
     std::stringstream ss;
     for (size_t i = 0; i < object_summaries.size(); ++i) {
@@ -202,8 +221,8 @@ void DummyObjectInjector::onCpmMessage(
       ss << object_summaries[i];
     }
     RCLCPP_INFO(
-      get_logger(), "CPM #%ld -> %zu object(s): %s", static_cast<long>(message_count_),
-      output.objects.size(), ss.str().c_str());
+      get_logger(), "CPM #%ld from station %u -> %zu object(s): %s",
+      static_cast<long>(message_count_), station_id, output.objects.size(), ss.str().c_str());
   }
 
   pub_->publish(output);
