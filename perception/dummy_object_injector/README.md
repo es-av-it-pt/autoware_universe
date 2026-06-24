@@ -2,7 +2,7 @@
 
 Bridges ETSI ITS CPM-TS (TS 103 324) Collective Perception Messages into
 Autoware `DetectedObjects`, so V2X objects can be fed to the multi-object
-tracker.
+tracker. See [data_flow.md](data_flow.md) for how it works.
 
 ## Build
 
