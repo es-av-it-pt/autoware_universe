@@ -2,8 +2,8 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>dummy_object_injector</name>
-  <version>0.1.0</version>
-  <description>Injects a hardcoded dummy object</description>
+  <version>0.2.0</version>
+  <description>Bridges ETSI ITS CPM-TS Collective Perception Messages into Autoware DetectedObjects for the multi-object tracker</description>
   <maintainer email="diogotavc@protonmail.com">Diogo Carvalho</maintainer>
   <license>Apache License 2.0</license>
 
