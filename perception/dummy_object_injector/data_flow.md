@@ -43,7 +43,8 @@ The launch file remaps `~/output` to the tracker's dummy detection channel.
 
 - **Position** — `ref + offset` (cm → m); optional z.
 - **Classification** — CPM vehicle/VRU subclass → Autoware label; confidence → probability.
-- **Velocity** — Cartesian or polar → `twist` (m/s); yaw derived from the velocity vector.
+- **Velocity** — Cartesian → `twist` (m/s); yaw derived from the velocity
+  vector. Polar velocity is not yet supported (warned and dropped).
 - **Dimensions** — `objectDimension` (dm → m).
 
 CDD out-of-range / unavailable sentinels are rejected per field (object skipped
